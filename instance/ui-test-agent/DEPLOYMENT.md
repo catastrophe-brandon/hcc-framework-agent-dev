@@ -75,6 +75,29 @@ Interface Vault secret with the field mapping above. Keep the namespace's Vault
 version reference aligned if the secret is updated. Do not copy credential
 values into this repo, Jira, or model configuration.
 
+## Test-plan MR Slack notification Secret
+
+The bot Deployment reads `SLACK_WEBHOOK_URL` from the required key
+`TEST_PLAN_SLACK_WEBHOOK_URL` in the Kubernetes Secret `ui-test-agent-slack`.
+App Interface syncs the Vault-backed field from
+`insights/secrets/insights-dev/platform-experience-dev/ui-test-plan-agent` in
+the `insights` mount. Do not put the trigger URL in template parameters or
+repository files.
+
+Before enabling bot replicas, verify that App Interface has synced the Secret
+in the target namespace and that the expected key exists without printing its
+value:
+
+```bash
+oc get secret ui-test-agent-slack -n <target-namespace>
+oc get secret ui-test-agent-slack -n <target-namespace> \
+  -o go-template='{{if index .data "TEST_PLAN_SLACK_WEBHOOK_URL"}}key present{{else}}key missing{{end}}'
+```
+
+The deployment reference is intentionally required. Keep replicas at zero
+until both checks pass; a missing Secret or key prevents the bot container from
+starting.
+
 ## Deployment handoff
 
 The repository template, HCC-owned startup wrapper, paused App Interface Stage
@@ -91,18 +114,20 @@ Deployment use the same image tag.
 Keep the first deployment paused (`BOT_REPLICAS: '0'` and
 `KEDA_DESIRED_REPLICAS: '0'`) while validating:
 
-1. The helper logs `playwright_browser_ready` with the expected Playwright and
+1. The `ui-test-agent-slack` Secret and `TEST_PLAN_SLACK_WEBHOOK_URL` key are
+   present in the target namespace.
+2. The helper logs `playwright_browser_ready` with the expected Playwright and
    Chromium versions, then starts Chromium; the HCC wrapper waits before
    starting the bot.
-2. The private login browser reaches Stage through `devbot-proxy`, signs in,
+3. The private login browser reaches Stage through `devbot-proxy`, signs in,
    and installs the session in the agent browser without exposing the password
    through its CDP endpoint.
-3. `org-admin` and `non-org-admin` each resolve to the intended accounts after
+4. `org-admin` and `non-org-admin` each resolve to the intended accounts after
    the cooldown, including when switching personas without restarting the sidecar.
-4. An immediate repeated login call is blocked for five minutes. The workflow
+5. An immediate repeated login call is blocked for five minutes. The workflow
    stops after an authentication failure; a later cycle can retry after the
    cooldown without restarting the sidecar.
-5. The Jira report, logs, and memory contain no username or password.
+6. The Jira report, logs, and memory contain no username or password.
 
 Only after these checks should the App Interface deployment be enabled for the
 `hcc-ui-test` intake label and its normal schedule.

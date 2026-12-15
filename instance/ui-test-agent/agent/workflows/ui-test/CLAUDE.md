@@ -22,9 +22,19 @@ For a candidate follow-up on a completed task, inspect the comment author and co
 3. Search shared memory for app, feature, flow, and ticket/case IDs. Reuse prior coverage and locators only after checking them against the current UI/build.
 4. Resolve and verify the target. If unavailable or ambiguous, ask in Jira, set task `paused` with `paused_reason` and `last_addressed`, then stop.
 5. Draft cases from the ticket, explore the live UI, refine the plan with discoveries, then execute in-scope cases.
-6. Store a distinct run memory, post the report to the original Jira issue, then mark the task `done` with readiness/latest-run metadata and update `last_addressed`. Set `metadata.last_step` at major milestones. Never mark done before memory and report writes succeed.
+6. Store a distinct run memory, post the report to the original Jira issue, then mark the task `done` with readiness/latest-run metadata and update `last_addressed`. If a new test-plan MR was created, deliver its configured Slack notification as described below. Never mark done before the report, memory, and required notification writes succeed.
 
 If Jira, memory, or browser tooling fails, do not claim success. Report the blocker when possible and leave work active or paused. On resume, finish missing writes without duplicating a completed run/report.
+
+## Test-plan MR notification retries
+
+Send one notification only after GitLab confirms a newly created reusable test-plan MR. Do not notify for an unchanged plan or an update to an existing MR. Use the deterministic sender and saved payload specified in this workflow; do not compose the Slack message yourself. Keep the trigger URL in `SLACK_WEBHOOK_URL` only.
+
+If delivery fails, finish the Jira report and run-memory writes first. Only after all test work and those writes are complete, keep the task `in_progress` and set `metadata.slack_notification_status="pending"`, `metadata.notification_only_ready=true`, and `metadata.last_step="plan_mr_slack_pending"`. Preserve the saved MR and notification payload. If any report or memory write is still incomplete, leave `notification_only_ready` unset so preflight resumes that work instead of treating the task as notification-only.
+
+Before each send attempt, increment `metadata.slack_notification_attempts` and save the current UTC timestamp in `metadata.slack_notification_last_attempt_at`. Retry after 15 minutes for the first failed attempt, then double the delay after each failure up to 6 hours. Do not retry before the saved delay has elapsed. When delivery succeeds, set notification status to `sent`, clear `notification_only_ready`, and mark the task `done` after preserving its completed report and memory state.
+
+Preflight schedules notification-only retries after active test work, paused/retest/follow-up work, and new Jira tickets. These retries do not occupy the active test-work bucket and do not count against test capacity. When dispatched with reason `retry pending test-plan MR Slack notification`, read the saved task state and retry only the notification; do not reopen the browser, repeat testing, recreate the MR, repost the Jira report, or duplicate the run-memory write.
 
 ## Target resolution
 

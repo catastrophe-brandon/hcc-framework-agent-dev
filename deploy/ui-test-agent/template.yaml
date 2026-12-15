@@ -40,8 +40,6 @@ parameters:
   required: true
 - name: VERTEX_ALLOWED_MODELS
   required: true
-- name: SLACK_WEBHOOK_URL
-  value: ""
 - name: SLACK_NOTIFY_MODE
   value: ""
 - name: SLACK_DIGEST_HOUR
@@ -72,6 +70,7 @@ objects:
 #   - devbot-memory-server (port 8080)
 #   - devbot-secrets     (Vault secret with git identity + credentials)
 #   - ui-test-agent-credentials (Vault-backed profile files for login-helper)
+#   - ui-test-agent-slack (Vault-backed test-plan notification trigger)
 # ============================================================================
 
 # --- Bot Deployment ---
@@ -179,7 +178,10 @@ objects:
             value: http://devbot-memory-server:8080/api/costs
           # Slack notifications
           - name: SLACK_WEBHOOK_URL
-            value: ${SLACK_WEBHOOK_URL}
+            valueFrom:
+              secretKeyRef:
+                name: ui-test-agent-slack
+                key: TEST_PLAN_SLACK_WEBHOOK_URL
           - name: SLACK_NOTIFY_MODE
             value: ${SLACK_NOTIFY_MODE}
           - name: SLACK_DIGEST_HOUR
